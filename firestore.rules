@@ -1,0 +1,445 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ================= GLOBAL HELPERS =================
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'edigius.alberson@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // ================= VALIDATION BLUEPRINTS =================
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+        'schoolName', 'npsn', 'principalName', 'principalNip',
+        'address', 'academicYear', 'defaultLockBrowser',
+        'defaultMaxViolations', 'showScoreToStudent',
+        'showLeaderboardToStudent', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'schoolName', 'npsn', 'principalName', 'principalNip',
+        'address', 'academicYear', 'defaultLockBrowser',
+        'defaultMaxViolations', 'showScoreToStudent',
+        'showLeaderboardToStudent', 'seeded', 'updatedAt'
+      ])
+      && isNonEmptyStr(data.schoolName, 150)
+      && isNonEmptyStr(data.npsn, 32)
+      && isNonEmptyStr(data.principalName, 150)
+      && isNonEmptyStr(data.principalNip, 64)
+      && isOptionalStr(data.address, 250)
+      && isNonEmptyStr(data.academicYear, 32)
+      && data.defaultLockBrowser is bool
+      && data.defaultMaxViolations is number && data.defaultMaxViolations >= 1 && data.defaultMaxViolations <= 10
+      && data.showScoreToStudent is bool
+      && data.showLeaderboardToStudent is bool
+      && (!('seeded' in data) || data.seeded is bool)
+      && data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt'])
+      && data.uid == uid
+      && isNonEmptyStr(data.uid, 128)
+      && isNonEmptyStr(data.email, 200)
+      && isNonEmptyStr(data.displayName, 150)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidUserAccount(data, uid) {
+      return data.keys().hasAll(['uid', 'role', 'updatedAt'])
+      && data.keys().hasOnly([
+        'uid', 'role', 'studentId', 'nisn', 'nama',
+        'classId', 'className', 'jenjang', 'updatedAt'
+      ])
+      && data.uid == uid
+      && data.role in ['student', 'admin']
+      && (!('studentId' in data) || data.studentId == null || isOptionalStr(data.studentId, 128))
+      && (!('nisn' in data) || data.nisn == null || isOptionalStr(data.nisn, 32))
+      && (!('nama' in data) || data.nama == null || isOptionalStr(data.nama, 150))
+      && (!('classId' in data) || data.classId == null || isOptionalStr(data.classId, 128))
+      && (!('className' in data) || data.className == null || isOptionalStr(data.className, 64))
+      && (!('jenjang' in data) || data.jenjang == null || (data.jenjang is number && data.jenjang in [7, 8, 9]))
+      && data.updatedAt == request.time;
+    }
+
+    function isValidClassroom(data) {
+      return data.keys().hasAll(['id', 'name', 'jenjang', 'waliKelas', 'schoolCode'])
+      && data.keys().hasOnly(['id', 'name', 'jenjang', 'waliKelas', 'schoolCode', 'updatedAt'])
+      && isValidId(data.id)
+      && isNonEmptyStr(data.name, 64)
+      && data.jenjang is number && data.jenjang in [7, 8, 9]
+      && isOptionalStr(data.waliKelas, 150)
+      && isNonEmptyStr(data.schoolCode, 32);
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['id', 'nisn', 'nama', 'classId', 'jenisKelamin', 'hasPin', 'updatedAt'])
+      && data.keys().hasOnly(['id', 'nisn', 'nama', 'classId', 'jenisKelamin', 'hasPin', 'authUid', 'updatedAt'])
+      && isValidId(data.id)
+      && isNonEmptyStr(data.nisn, 32)
+      && isNonEmptyStr(data.nama, 150)
+      && isValidId(data.classId)
+      && data.jenisKelamin in ['L', 'P']
+      && data.hasPin is bool
+      && (!('authUid' in data) || data.authUid == null || isOptionalStr(data.authUid, 128))
+      && data.updatedAt == request.time;
+    }
+
+    function isValidStudentClaim(data) {
+      return data.keys().hasAll(['studentId', 'nisn', 'nama', 'classId', 'className', 'jenjang', 'updatedAt'])
+      && data.keys().hasOnly(['studentId', 'nisn', 'nama', 'classId', 'className', 'jenjang', 'pinHash', 'claimedUid', 'updatedAt'])
+      && isValidId(data.studentId)
+      && isNonEmptyStr(data.nisn, 32)
+      && isNonEmptyStr(data.nama, 150)
+      && isValidId(data.classId)
+      && isOptionalStr(data.className, 64)
+      && data.jenjang is number && data.jenjang in [7, 8, 9]
+      && (!('pinHash' in data) || data.pinHash == null || isOptionalStr(data.pinHash, 256))
+      && (!('claimedUid' in data) || data.claimedUid == null || isOptionalStr(data.claimedUid, 128))
+      && data.updatedAt == request.time;
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll(['id', 'subject', 'type', 'prompt', 'points', 'difficulty', 'createdAt'])
+      && data.keys().hasOnly([
+        'id', 'subject', 'type', 'prompt', 'media', 'options',
+        'correctOption', 'correctOptions', 'statements', 'pairs',
+        'correctAnswer', 'points', 'difficulty', 'explanation', 'createdAt'
+      ])
+      && isValidId(data.id)
+      && isNonEmptyStr(data.subject, 120)
+      && data.type in ['pilihan_ganda', 'pilihan_ganda_kompleks', 'benar_salah', 'menjodohkan', 'isian_singkat']
+      && isNonEmptyStr(data.prompt, 10000)
+      && data.points is number && data.points >= 1 && data.points <= 1000
+      && data.difficulty in ['Mudah', 'Sedang', 'Sulit']
+      && isOptionalStr(data.createdAt, 64)
+      && (!('media' in data) || data.media == null || data.media is map)
+      && (!('options' in data) || data.options == null || (data.options is list && data.options.size() <= 10))
+      && (!('correctOption' in data) || data.correctOption == null || isOptionalStr(data.correctOption, 10))
+      && (!('correctOptions' in data) || data.correctOptions == null || (data.correctOptions is list && data.correctOptions.size() <= 10))
+      && (!('statements' in data) || data.statements == null || (data.statements is list && data.statements.size() <= 30))
+      && (!('pairs' in data) || data.pairs == null || (data.pairs is list && data.pairs.size() <= 30))
+      && (!('correctAnswer' in data) || data.correctAnswer == null || isOptionalStr(data.correctAnswer, 1000))
+      && (!('explanation' in data) || data.explanation == null || isOptionalStr(data.explanation, 5000));
+    }
+
+    function isValidExam(data) {
+      return data.keys().hasAll([
+        'id', 'title', 'subject', 'description', 'classIds',
+        'questionIds', 'durationMinutes', 'token', 'requireToken',
+        'shuffleQuestions', 'shuffleOptions', 'lockBrowser',
+        'maxViolations', 'status', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'title', 'subject', 'description', 'classIds',
+        'questionIds', 'durationMinutes', 'token', 'requireToken',
+        'shuffleQuestions', 'shuffleOptions', 'lockBrowser',
+        'maxViolations', 'status', 'createdAt'
+      ])
+      && isValidId(data.id)
+      && isNonEmptyStr(data.title, 200)
+      && isNonEmptyStr(data.subject, 120)
+      && isOptionalStr(data.description, 2000)
+      && data.classIds is list && data.classIds.size() <= 50 && (data.classIds.size() == 0 || data.classIds[0] is string)
+      && data.questionIds is list && data.questionIds.size() <= 200 && (data.questionIds.size() == 0 || data.questionIds[0] is string)
+      && data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 600
+      && isOptionalStr(data.token, 32)
+      && data.requireToken is bool
+      && data.shuffleQuestions is bool
+      && data.shuffleOptions is bool
+      && data.lockBrowser is bool
+      && data.maxViolations is number && data.maxViolations >= 1 && data.maxViolations <= 20
+      && data.status in ['draft', 'aktif', 'selesai']
+      && isOptionalStr(data.createdAt, 64);
+    }
+
+    function isValidSession(data) {
+      return data.keys().hasAll([
+        'id', 'examId', 'studentId', 'studentUid', 'startedAt',
+        'status', 'answers', 'flaggedIds', 'questionOrder',
+        'violationCount', 'score', 'maxScore', 'percentage',
+        'manualScores', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'examId', 'studentId', 'studentUid', 'startedAt',
+        'submittedAt', 'status', 'answers', 'flaggedIds',
+        'questionOrder', 'violationCount', 'lockReason', 'score',
+        'maxScore', 'percentage', 'manualScores', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.examId)
+      && isValidId(data.studentId)
+      && isOptionalStr(data.studentUid, 128)
+      && isOptionalStr(data.startedAt, 64)
+      && (!('submittedAt' in data) || data.submittedAt == null || isOptionalStr(data.submittedAt, 64))
+      && data.status in ['in_progress', 'locked', 'submitted']
+      && data.answers is map
+      && data.flaggedIds is list && data.flaggedIds.size() <= 200
+      && data.questionOrder is list && data.questionOrder.size() <= 200
+      && data.violationCount is number && data.violationCount >= 0 && data.violationCount <= 100
+      && (!('lockReason' in data) || data.lockReason == null || isOptionalStr(data.lockReason, 500))
+      && data.score is number && data.score >= 0
+      && data.maxScore is number && data.maxScore >= 0
+      && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+      && data.manualScores is map
+      && data.updatedAt == request.time;
+    }
+
+    function isValidViolation(data) {
+      return data.keys().hasAll([
+        'id', 'sessionId', 'examId', 'studentId', 'studentUid',
+        'type', 'description', 'timestamp', 'resolved', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'sessionId', 'examId', 'studentId', 'studentUid',
+        'type', 'description', 'timestamp', 'resolved', 'createdAt'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.sessionId)
+      && isValidId(data.examId)
+      && isValidId(data.studentId)
+      && isOptionalStr(data.studentUid, 128)
+      && data.type in ['fullscreen_exit', 'tab_switch', 'window_blur', 'exit_attempt', 'restricted_key']
+      && isNonEmptyStr(data.description, 500)
+      && isOptionalStr(data.timestamp, 64)
+      && data.resolved is bool
+      && data.createdAt == request.time;
+    }
+
+    function isValidLeaderboard(data) {
+      return data.keys().hasAll([
+        'studentId', 'nama', 'classId', 'className', 'jenjang',
+        'schoolCode', 'averageScore', 'examsCompleted',
+        'totalViolations', 'examPercentages', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'studentId', 'authUid', 'nama', 'classId', 'className',
+        'jenjang', 'schoolCode', 'averageScore', 'examsCompleted',
+        'totalViolations', 'examPercentages', 'updatedAt'
+      ])
+      && isValidId(data.studentId)
+      && (!('authUid' in data) || data.authUid == null || isOptionalStr(data.authUid, 128))
+      && isNonEmptyStr(data.nama, 150)
+      && isValidId(data.classId)
+      && isOptionalStr(data.className, 64)
+      && data.jenjang is number && data.jenjang in [7, 8, 9]
+      && isNonEmptyStr(data.schoolCode, 32)
+      && data.averageScore is number && data.averageScore >= 0 && data.averageScore <= 100
+      && data.examsCompleted is number && data.examsCompleted >= 0
+      && data.totalViolations is number && data.totalViolations >= 0
+      && data.examPercentages is map
+      && data.updatedAt == request.time;
+    }
+
+    // ================= COLLECTION RULES =================
+
+    // Connection check doc
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // School settings (single document: school)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'school';
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(settingId) && settingId == 'school' && isValidSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Admins registry
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidAdminUser(incoming(), uid) && (
+        (isBootstrappedAdmin() && request.auth.uid == uid && incoming().createdAt == request.time) ||
+        (isAdmin() && incoming().createdAt == request.time)
+      );
+      allow update: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming(), uid) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(uid) && request.auth.uid != uid;
+    }
+
+    // User profile & linked student mapping
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(uid) && isValidUserAccount(incoming(), uid) && (
+        isAdmin() ||
+        (request.auth.uid == uid && incoming().role == 'student')
+      );
+      allow update: if isSignedIn() && isValidId(uid) && isValidUserAccount(incoming(), uid) && (
+        isAdmin() ||
+        (request.auth.uid == uid && incoming().role == existing().role && incoming().role == 'student')
+      );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Classrooms
+    match /classrooms/{classId} {
+      allow get: if isSignedIn() && isValidId(classId);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.schoolCode == '50304109');
+      allow create, update: if isAdmin() && isValidId(classId) && isValidClassroom(incoming());
+      allow delete: if isAdmin() && isValidId(classId);
+    }
+
+    // Students
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (isAdmin() || (isSignedIn() && 'authUid' in existing() && existing().authUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.authUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(studentId) && isValidStudent(incoming());
+      allow update: if isValidId(studentId) && isValidStudent(incoming()) && (
+        isAdmin() ||
+        (
+          isSignedIn()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['authUid', 'hasPin', 'updatedAt'])
+          && incoming().authUid == request.auth.uid
+          && incoming().hasPin == true
+          && exists(/databases/$(database)/documents/studentClaims/$(existing().nisn))
+          && get(/databases/$(database)/documents/studentClaims/$(existing().nisn)).data.claimedUid == request.auth.uid
+        )
+      );
+      allow delete: if isAdmin() && isValidId(studentId);
+    }
+
+    // Student NISN claims
+    match /studentClaims/{nisn} {
+      allow get: if isSignedIn() && isValidId(nisn);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(nisn) && isValidStudentClaim(incoming());
+      allow update: if isValidId(nisn) && isValidStudentClaim(incoming()) && (
+        isAdmin() ||
+        (
+          isSignedIn()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['pinHash', 'claimedUid', 'updatedAt'])
+          && (!('claimedUid' in existing()) || existing().claimedUid == null || existing().claimedUid == request.auth.uid)
+          && incoming().claimedUid == request.auth.uid
+          && incoming().studentId == existing().studentId
+          && incoming().nisn == existing().nisn
+        )
+      );
+      allow delete: if isAdmin() && isValidId(nisn);
+    }
+
+    // Questions
+    match /questions/{questionId} {
+      allow get: if isSignedIn() && isValidId(questionId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(questionId) && isValidQuestion(incoming());
+      allow update: if isAdmin() && isValidId(questionId) && isValidQuestion(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(questionId);
+    }
+
+    // Exams
+    match /exams/{examId} {
+      allow get: if isValidId(examId) && (isAdmin() || (isSignedIn() && existing().status in ['aktif', 'selesai']));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status in ['aktif', 'selesai']);
+      allow create: if isAdmin() && isValidId(examId) && isValidExam(incoming());
+      allow update: if isAdmin() && isValidId(examId) && isValidExam(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(examId);
+    }
+
+    // Sessions
+    match /sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isAdmin() || (isSignedIn() && existing().studentUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(sessionId) && isValidSession(incoming()) && (
+        isAdmin() ||
+        (
+          incoming().studentUid == request.auth.uid
+          && incoming().status == 'in_progress'
+          && incoming().violationCount == 0
+          && exists(/databases/$(database)/documents/exams/$(incoming().examId))
+          && get(/databases/$(database)/documents/exams/$(incoming().examId)).data.status == 'aktif'
+        )
+      );
+      allow update: if isSignedIn() && isValidId(sessionId) && isValidSession(incoming()) && (
+        isAdmin() ||
+        (
+          existing().studentUid == request.auth.uid
+          && incoming().studentUid == existing().studentUid
+          && incoming().examId == existing().examId
+          && incoming().studentId == existing().studentId
+          && incoming().startedAt == existing().startedAt
+          && existing().status == 'in_progress'
+          && (
+            // Action 1: Save progress
+            (incoming().diff(existing()).affectedKeys().hasOnly(['answers', 'flaggedIds', 'updatedAt']) && incoming().status == 'in_progress') ||
+            // Action 2: Report violation (and optional auto-lock)
+            (incoming().diff(existing()).affectedKeys().hasOnly(['violationCount', 'status', 'lockReason', 'updatedAt']) && incoming().violationCount == existing().violationCount + 1 && incoming().status in ['in_progress', 'locked']) ||
+            // Action 3: Final submit
+            (incoming().diff(existing()).affectedKeys().hasOnly(['answers', 'status', 'submittedAt', 'score', 'maxScore', 'percentage', 'updatedAt']) && incoming().status == 'submitted')
+          )
+        )
+      );
+      allow delete: if isAdmin() && isValidId(sessionId);
+    }
+
+    // Violations
+    match /violations/{violationId} {
+      allow get: if isValidId(violationId) && (isAdmin() || (isSignedIn() && existing().studentUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(violationId) && isValidViolation(incoming()) && (
+        isAdmin() ||
+        (
+          incoming().studentUid == request.auth.uid
+          && incoming().resolved == false
+          && exists(/databases/$(database)/documents/sessions/$(incoming().sessionId))
+        )
+      );
+      allow update: if isAdmin() && isValidId(violationId) && isValidViolation(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(violationId);
+    }
+
+    // Leaderboard
+    match /leaderboard/{studentId} {
+      allow get: if isSignedIn() && isValidId(studentId);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.schoolCode == '50304109');
+      allow create: if isSignedIn() && isValidId(studentId) && isValidLeaderboard(incoming()) && (
+        isAdmin() || incoming().authUid == request.auth.uid
+      );
+      allow update: if isSignedIn() && isValidId(studentId) && isValidLeaderboard(incoming()) && (
+        isAdmin() ||
+        (incoming().authUid == request.auth.uid && (!('authUid' in existing()) || existing().authUid == null || existing().authUid == request.auth.uid))
+      );
+      allow delete: if isAdmin() && isValidId(studentId);
+    }
+  }
+}

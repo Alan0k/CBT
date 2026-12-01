@@ -1,0 +1,6 @@
+{
+  "name": "CBT SMP Kristen Waibakul",
+  "description": "Aplikasi Ujian Berbasis Komputer (CBT) SMP Kristen Waibakul (NPSN 50304109) dengan Panel Admin, Panel Siswa, Bank Soal Multi-Tipe, Import/Export Excel, dan Penguncian Ujian Anti-Kecurangan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

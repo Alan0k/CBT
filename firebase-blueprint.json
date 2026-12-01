@@ -1,0 +1,333 @@
+{
+  "entities": {
+    "SchoolSettings": {
+      "title": "SchoolSettings",
+      "description": "School identity and CBT policy configuration.",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string", "maxLength": 150 },
+        "npsn": { "type": "string", "maxLength": 32 },
+        "principalName": { "type": "string", "maxLength": 150 },
+        "principalNip": { "type": "string", "maxLength": 64 },
+        "address": { "type": "string", "maxLength": 250 },
+        "academicYear": { "type": "string", "maxLength": 32 },
+        "defaultLockBrowser": { "type": "boolean" },
+        "defaultMaxViolations": { "type": "number" },
+        "showScoreToStudent": { "type": "boolean" },
+        "showLeaderboardToStudent": { "type": "boolean" },
+        "seeded": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "schoolName",
+        "npsn",
+        "principalName",
+        "principalNip",
+        "address",
+        "academicYear",
+        "defaultLockBrowser",
+        "defaultMaxViolations",
+        "showScoreToStudent",
+        "showLeaderboardToStudent",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator/proctor record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user role and linked student mapping.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["student", "admin"] },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "nisn": { "type": "string", "maxLength": 32 },
+        "nama": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 64 },
+        "jenjang": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "updatedAt"]
+    },
+    "Classroom": {
+      "title": "Classroom",
+      "description": "School classroom / rombongan belajar.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 64 },
+        "jenjang": { "type": "number" },
+        "waliKelas": { "type": "string", "maxLength": 150 },
+        "schoolCode": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["id", "name", "jenjang", "waliKelas", "schoolCode"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Registered CBT student record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "nisn": { "type": "string", "maxLength": 32 },
+        "nama": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "jenisKelamin": { "type": "string", "enum": ["L", "P"] },
+        "hasPin": { "type": "boolean" },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nisn", "nama", "classId", "jenisKelamin", "hasPin", "updatedAt"]
+    },
+    "StudentClaim": {
+      "title": "StudentClaim",
+      "description": "NISN claim & PIN verification document keyed by NISN.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "nisn": { "type": "string", "maxLength": 32 },
+        "nama": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 64 },
+        "jenjang": { "type": "number" },
+        "pinHash": { "type": "string", "maxLength": 256 },
+        "claimedUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "nisn", "nama", "classId", "className", "jenjang", "updatedAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "CBT question item across 5 AKM formats with optional media.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "type": {
+          "type": "string",
+          "enum": [
+            "pilihan_ganda",
+            "pilihan_ganda_kompleks",
+            "benar_salah",
+            "menjodohkan",
+            "isian_singkat"
+          ]
+        },
+        "prompt": { "type": "string", "maxLength": 10000 },
+        "media": { "type": "object" },
+        "options": { "type": "array" },
+        "correctOption": { "type": "string", "maxLength": 10 },
+        "correctOptions": { "type": "array" },
+        "statements": { "type": "array" },
+        "pairs": { "type": "array" },
+        "correctAnswer": { "type": "string", "maxLength": 1000 },
+        "points": { "type": "number" },
+        "difficulty": { "type": "string", "enum": ["Mudah", "Sedang", "Sulit"] },
+        "explanation": { "type": "string", "maxLength": 5000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "subject", "type", "prompt", "points", "difficulty", "createdAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "CBT exam schedule and package configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "classIds": { "type": "array" },
+        "questionIds": { "type": "array" },
+        "durationMinutes": { "type": "number" },
+        "token": { "type": "string", "maxLength": 32 },
+        "requireToken": { "type": "boolean" },
+        "shuffleQuestions": { "type": "boolean" },
+        "shuffleOptions": { "type": "boolean" },
+        "lockBrowser": { "type": "boolean" },
+        "maxViolations": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "aktif", "selesai"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "title",
+        "subject",
+        "description",
+        "classIds",
+        "questionIds",
+        "durationMinutes",
+        "token",
+        "requireToken",
+        "shuffleQuestions",
+        "shuffleOptions",
+        "lockBrowser",
+        "maxViolations",
+        "status",
+        "createdAt"
+      ]
+    },
+    "ExamSession": {
+      "title": "ExamSession",
+      "description": "Student attempt session, answers, scores, and lock state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "examId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["in_progress", "locked", "submitted"] },
+        "answers": { "type": "object" },
+        "flaggedIds": { "type": "array" },
+        "questionOrder": { "type": "array" },
+        "violationCount": { "type": "number" },
+        "lockReason": { "type": "string", "maxLength": 500 },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "percentage": { "type": "number" },
+        "manualScores": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "examId",
+        "studentId",
+        "studentUid",
+        "startedAt",
+        "status",
+        "answers",
+        "flaggedIds",
+        "questionOrder",
+        "violationCount",
+        "score",
+        "maxScore",
+        "percentage",
+        "manualScores",
+        "updatedAt"
+      ]
+    },
+    "ViolationLog": {
+      "title": "ViolationLog",
+      "description": "Exam security violation record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "examId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "type": {
+          "type": "string",
+          "enum": ["fullscreen_exit", "tab_switch", "window_blur", "exit_attempt", "restricted_key"]
+        },
+        "description": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "examId",
+        "studentId",
+        "studentUid",
+        "type",
+        "description",
+        "timestamp",
+        "resolved",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Non-PII public leaderboard summary per student.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "nama": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 64 },
+        "jenjang": { "type": "number" },
+        "schoolCode": { "type": "string", "maxLength": 32 },
+        "averageScore": { "type": "number" },
+        "examsCompleted": { "type": "number" },
+        "totalViolations": { "type": "number" },
+        "examPercentages": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId",
+        "nama",
+        "classId",
+        "className",
+        "jenjang",
+        "schoolCode",
+        "averageScore",
+        "examsCompleted",
+        "totalViolations",
+        "examPercentages",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SchoolSettings" },
+      "description": "School identity and global CBT policy document (id: school)."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin UIDs."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Authenticated user role and linked student profile."
+    },
+    "/classrooms/{classId}": {
+      "schema": { "$ref": "#/entities/Classroom" },
+      "description": "Classrooms / rombongan belajar."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Registered CBT students."
+    },
+    "/studentClaims/{nisn}": {
+      "schema": { "$ref": "#/entities/StudentClaim" },
+      "description": "NISN claim verification lookup docs."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Bank soal CBT."
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Exam schedules and packages."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ExamSession" },
+      "description": "Student exam attempt sessions."
+    },
+    "/violations/{violationId}": {
+      "schema": { "$ref": "#/entities/ViolationLog" },
+      "description": "Exam violation audit logs."
+    },
+    "/leaderboard/{studentId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Non-PII student leaderboard summaries."
+    }
+  }
+}

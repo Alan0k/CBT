@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: 'DM Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    color-scheme: light;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #F1F4F8;
+    color: #1E293B;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono, .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ANBK Puspendik primary action & card utilities */
+.neon-cta {
+  box-shadow: 0 2px 10px rgba(0, 123, 255, 0.25);
+}
+
+.neon-cta:hover {
+  box-shadow: 0 4px 14px rgba(0, 105, 217, 0.35);
+}
+
+.neon-card-accent {
+  box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.08);
+}
+
+/* Neon tube sign animation on pure white canvas for SMP Kristen Waibakul */
+@keyframes neonFlicker {
+  0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(14, 165, 233, 0.55))
+            drop-shadow(0 0 18px rgba(37, 99, 235, 0.35))
+            drop-shadow(0 0 36px rgba(56, 189, 248, 0.25));
+  }
+  20%, 24%, 55% {
+    opacity: 0.82;
+    filter: drop-shadow(0 0 2px rgba(14, 165, 233, 0.25));
+  }
+}
+
+@keyframes neonPulseBar {
+  0%, 100% {
+    opacity: 0.9;
+    transform: scaleX(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scaleX(0.96);
+  }
+}
+
+.neon-sign-text {
+  animation: neonFlicker 5.5s infinite ease-in-out;
+}
+
+.neon-tube-bar {
+  animation: neonPulseBar 3.2s infinite ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neon-sign-text,
+  .neon-tube-bar {
+    animation: none;
+  }
+}
+
+/* Print styling for Official School Reports & Participant Cards */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .print-only-area {
+    display: block !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+}
